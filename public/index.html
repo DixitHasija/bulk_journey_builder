@@ -66,10 +66,122 @@
         <p class="panel-desc">Session, templates, and defaults used for every journey in this run.</p>
       </div>
 
-      <div class="form-block">
-        <label class="field-label" for="cookieInput">Organization session</label>
-        <p class="field-hint">Paste the full <code>Cookie</code> string from DevTools (Application → Cookies → engage-360).</p>
-        <textarea id="cookieInput" class="cookie-input" rows="3" placeholder="AUTHID=…; PLAY_SESSION=…"></textarea>
+      <div class="setup-flow go-template-only">
+        <nav class="setup-progress" id="setupChecklist" aria-label="Setup progress"></nav>
+
+        <article class="setup-step setup-field-block" data-setup-step="1" data-setup-field="session">
+          <header class="setup-step-head">
+            <span class="setup-step-badge">1</span>
+            <div>
+              <h3 class="setup-step-title">Organization session</h3>
+              <p class="setup-step-desc">Paste Engage cookies — required for creating journeys.</p>
+            </div>
+            <div class="setup-step-actions">
+              <button type="button" id="btnPasteCookies" class="btn btn-ghost btn-xs">Paste</button>
+              <button type="button" id="btnClearCookies" class="btn btn-ghost btn-xs">Clear</button>
+            </div>
+          </header>
+          <textarea
+            id="cookieInput"
+            class="cookie-input"
+            rows="3"
+            placeholder="AUTHID=…; PLAY_SESSION=…"
+          ></textarea>
+        </article>
+
+        <article class="setup-step" data-setup-step="2">
+          <header class="setup-step-head">
+            <span class="setup-step-badge">2</span>
+            <div>
+              <h3 class="setup-step-title">API credentials</h3>
+              <p class="setup-step-desc">Used only to search WhatsApp templates.</p>
+            </div>
+          </header>
+          <div class="setup-creds-grid">
+            <div class="setup-field-block" data-setup-field="orgToken">
+              <label class="field-label" for="orgToken"
+                >Organization token <span class="field-required">*</span></label
+              >
+              <input
+                type="text"
+                id="orgToken"
+                class="input input-mono"
+                value=""
+                required
+                autocomplete="off"
+                placeholder="org_token"
+              />
+            </div>
+            <div class="setup-field-block" data-setup-field="secret">
+              <label class="field-label" for="xSecretToken"
+                >Secret token <span class="field-required">*</span></label
+              >
+              <div class="input-with-toggle">
+                <input
+                  type="password"
+                  id="xSecretToken"
+                  class="input input-mono"
+                  value=""
+                  required
+                  autocomplete="off"
+                  placeholder="x-secret-token"
+                />
+                <button
+                  type="button"
+                  id="btnToggleSecret"
+                  class="btn btn-ghost btn-xs input-toggle-btn"
+                  aria-label="Show secret token"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="setup-step setup-step-fetch" data-setup-step="3">
+          <header class="setup-step-head">
+            <span class="setup-step-badge">3</span>
+            <div>
+              <h3 class="setup-step-title">WhatsApp templates</h3>
+              <p class="setup-step-desc">Load templates into every section dropdown.</p>
+            </div>
+          </header>
+          <div class="setup-fetch-row">
+            <div class="setup-field">
+              <label class="field-label" for="audienceType">Audience</label>
+              <select id="audienceType" class="input">
+                <option value="identified" selected>Known User</option>
+                <option value="all">All User</option>
+              </select>
+            </div>
+            <div class="setup-fetch-action">
+              <button
+                type="button"
+                id="btnLoadTemplates"
+                class="btn btn-fetch-template"
+                disabled
+                aria-describedby="setupChecklist templateLoadStatus"
+              >
+                <span class="btn-fetch-icon" aria-hidden="true">
+                  <svg class="btn-fetch-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                </span>
+                <span class="btn-fetch-text">Fetch templates</span>
+              </button>
+              <span id="templateLoadStatus" class="fetch-status-pill" role="status">0/3 required</span>
+            </div>
+          </div>
+        </article>
+
+        <label class="ui-hidden" aria-hidden="true">
+          <select id="templateApiMode"><option value="go" selected>go</option></select>
+        </label>
+        <input type="hidden" id="engageBaseUrl" value="" />
       </div>
 
       <div class="global-row ui-hidden" id="excelUploadRow" aria-hidden="true">
@@ -83,38 +195,6 @@
         </div>
       </div>
 
-      <div class="settings-toolbar">
-        <div class="settings-field go-template-only">
-          <label class="field-label" for="orgToken">Organization token</label>
-          <input
-            type="text"
-            id="orgToken"
-            class="input input-mono"
-            value=""
-            placeholder="org_token for template search"
-          />
-        </div>
-        <div class="settings-field">
-          <label class="field-label" for="audienceType">Audience</label>
-          <select id="audienceType" class="input">
-            <option value="identified" selected>Known User</option>
-            <option value="all">All User</option>
-          </select>
-        </div>
-        <div class="settings-field settings-field-actions go-template-only">
-          <label class="field-label">&nbsp;</label>
-          <div class="inline-actions">
-            <button type="button" id="btnLoadTemplates" class="btn btn-secondary">Refresh templates</button>
-            <span id="templateLoadStatus" class="status-pill muted">Loading…</span>
-          </div>
-        </div>
-        <label class="ui-hidden" aria-hidden="true">
-          <select id="templateApiMode"><option value="go" selected>go</option></select>
-          <input type="hidden" id="xSecretToken" value="" />
-        </label>
-        <input type="hidden" id="engageBaseUrl" value="" />
-      </div>
-
       <div id="globalStatus" class="status-strip status-info" role="status">Ready</div>
       <div class="progress-wrap">
         <div class="progress-meta">
@@ -126,9 +206,24 @@
       <p id="engageBaseHint" class="footer-note ui-hidden" aria-hidden="true"></p>
     </section>
 
-    <div id="sectionsMount" class="sections-grid"></div>
+    <div id="setupLockedGate" class="setup-locked-gate" aria-live="polite">
+      <div class="setup-locked-card">
+        <div class="setup-locked-icon-wrap" aria-hidden="true">
+          <svg class="setup-locked-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </div>
+        <h3 class="setup-locked-title">Journey builder locked</h3>
+        <p class="setup-locked-desc" id="setupLockedMessage">Complete all setup steps above to configure journeys.</p>
+        <ul class="setup-locked-list" id="setupLockedList"></ul>
+      </div>
+    </div>
 
-    <section class="card panel-results" id="runDashboard">
+    <div id="journeyBelow" class="journey-below is-locked" aria-hidden="true">
+      <div id="sectionsMount" class="sections-grid"></div>
+
+      <section class="card panel-results" id="runDashboard">
       <header class="results-header">
         <div>
           <h2 class="panel-title">Run dashboard</h2>
@@ -200,6 +295,7 @@
         </table>
       </div>
     </section>
+    </div>
   </main>
 
   <footer class="site-footer">

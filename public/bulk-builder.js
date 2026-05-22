@@ -7,7 +7,6 @@
   const DEFAULT_ENGAGE_BASE = 'https://engage-360.shiprocket.in';
   const GO_TEMPLATE_SEARCH_URL =
     'https://sr-engage-apiv2.shiprocket.in/external/v1/marketing/template/search';
-  const DEFAULT_X_SECRET_TOKEN = '';
   /** Test org — pre-filled in #orgToken (index.html). */
   const DEFAULT_ORG_TOKEN = '';
 
@@ -23,11 +22,38 @@
     { label: 'COD', value: 'pending' },
   ];
 
+  const RULE_PREFIX_EVENT_PART = {
+    buy: 'Buy',
+    shopify_order_status_out_for_delivery: 'OFD',
+    shopify_order_status_delivered: 'Delivered',
+  };
+
+  const RULE_PREFIX_PAYMENT_PART = {
+    paid: 'Prepaid',
+    pending: 'COD',
+  };
+
+  function buildRulePrefix(eventValue, payment) {
+    const eventPart = RULE_PREFIX_EVENT_PART[eventValue];
+    const paymentPart = RULE_PREFIX_PAYMENT_PART[payment];
+    if (!eventPart || !paymentPart) return 'SM_';
+    return `SM_${eventPart}_${paymentPart}`;
+  }
+
+  function syncRulePrefixFromEventPayment(sectionEl) {
+    const eventValue = $('.event-select', sectionEl)?.value;
+    const payment = $('.payment-select', sectionEl)?.value;
+    const prefixInput = $('.rule-prefix', sectionEl);
+    if (!prefixInput) return;
+    prefixInput.value = buildRulePrefix(eventValue, payment);
+  }
+
   const SECTION_PRESETS = [
     {
       id: 's1',
-      title: 'Section 1 — Buy + Prepaid',
-      hint: '',
+      title: 'Prepaid Purchase Journey',
+      subtitle: 'Buy event · Prepaid payment',
+      hint: 'WhatsApp automation for customers who complete a prepaid order.',
       eventValue: 'buy',
       payment: 'paid',
       rulePrefix: 'SM_Buy_Prepaid',
@@ -275,6 +301,239 @@
 
   function getCookie() {
     return ($('#cookieInput') || {}).value?.trim() || '';
+  }
+
+  const SETUP_FETCH_STEPS = [
+    { id: 'session', label: 'Organization session', done: () => !!getCookie() },
+    { id: 'orgToken', label: 'Organization token', done: () => !!($('#orgToken') || {}).value?.trim() },
+    { id: 'secret', label: 'Secret token', done: () => !!($('#xSecretToken') || {}).value?.trim() },
+  ];
+
+  /** Required before Fetch Template is enabled or templates are requested. */
+  function getTemplateFetchMissing() {
+    return SETUP_FETCH_STEPS.filter((s) => !s.done()).map((s) => s.label);
+  }
+
+  function hasTemplateFetchPrerequisites() {
+    return getTemplateFetchMissing().length === 0;
+  }
+
+  /** Setup complete — unlock journey sections below. */
+  function isSetupComplete() {
+    return hasTemplateFetchPrerequisites() && hasTemplatesLoaded();
+  }
+
+  function getSetupIncompleteItems() {
+    const items = [];
+    if (!getCookie()) items.push('Organization session');
+    if (!isApiCredentialsComplete()) items.push('API credentials');
+    if (!hasTemplatesLoaded()) items.push('Fetch WhatsApp templates');
+    return items;
+  }
+
+  let journeyRevealPlayed = false;
+
+  function updateJourneyWorkspaceVisibility() {
+    const below = $('#journeyBelow');
+    const gate = $('#setupLockedGate');
+    const list = $('#setupLockedList');
+    const msg = $('#setupLockedMessage');
+    const complete = isSetupComplete();
+
+    if (gate) {
+      gate.classList.toggle('is-hidden', complete);
+      if (!complete) {
+        const pending = getSetupIncompleteItems();
+        if (msg) {
+          msg.textContent =
+            pending.length === 1
+              ? `Still needed: ${pending[0]}.`
+              : 'Complete all setup steps above to configure journeys.';
+        }
+        if (list) {
+          list.innerHTML = pending
+            .map((item) => `<li class="setup-locked-item">${escapeHtml(item)}</li>`)
+            .join('');
+        }
+      }
+    }
+
+    if (below) {
+      const wasLocked = below.classList.contains('is-locked');
+      below.classList.toggle('is-locked', !complete);
+      below.classList.toggle('is-unlocked', complete);
+      below.setAttribute('aria-hidden', complete ? 'false' : 'true');
+
+      if (complete && wasLocked && !journeyRevealPlayed) {
+        journeyRevealPlayed = true;
+        below.classList.add('is-revealing');
+        $$('.journey-section', below).forEach((el, i) => {
+          el.style.animationDelay = `${0.08 + i * 0.1}s`;
+        });
+        setTimeout(() => below.classList.remove('is-revealing'), 1200);
+      }
+      if (!complete) journeyRevealPlayed = false;
+    }
+
+    document.body.classList.toggle('setup-complete', complete);
+  }
+
+  function markSetupFieldStates() {
+    SETUP_FETCH_STEPS.forEach((step) => {
+      const block = document.querySelector(`.setup-field-block[data-setup-field="${step.id}"]`);
+      if (!block) return;
+      const complete = step.done();
+      block.classList.toggle('is-complete', complete);
+      const control = block.querySelector('input, textarea, select');
+      if (!control) return;
+      control.classList.toggle('field-complete', complete);
+      const touched = control.dataset.touched === '1';
+      control.classList.toggle('field-incomplete', touched && !complete);
+      control.setAttribute('aria-invalid', touched && !complete ? 'true' : 'false');
+    });
+  }
+
+  function isApiCredentialsComplete() {
+    return (
+      !!($('#orgToken') || {}).value?.trim() && !!($('#xSecretToken') || {}).value?.trim()
+    );
+  }
+
+  function renderSetupProgress() {
+    const nav = $('#setupChecklist');
+    if (!nav) return;
+
+    const progress = [
+      { label: 'Session', done: !!getCookie() },
+      { label: 'API keys', done: isApiCredentialsComplete() },
+      { label: 'Templates', done: hasTemplatesLoaded() },
+    ];
+
+    nav.innerHTML = progress
+      .map((item, i) => {
+        const ok = item.done;
+        const connector =
+          i < progress.length - 1 ? '<span class="setup-progress-line" aria-hidden="true"></span>' : '';
+        return `<div class="setup-progress-item${ok ? ' is-done' : ''}">
+          <span class="setup-progress-dot" aria-hidden="true">${ok ? '✓' : i + 1}</span>
+          <span class="setup-progress-label">${escapeHtml(item.label)}</span>
+        </div>${connector}`;
+      })
+      .join('');
+
+    const stepDone = {
+      1: !!getCookie(),
+      2: isApiCredentialsComplete(),
+      3: hasTemplatesLoaded(),
+    };
+    let activeAssigned = false;
+    $$('.setup-step').forEach((step) => {
+      const n = step.dataset.setupStep;
+      const done = stepDone[n];
+      step.classList.toggle('is-done', !!done);
+      const active = !activeAssigned && !done;
+      step.classList.toggle('is-active', active);
+      if (active) activeAssigned = true;
+    });
+  }
+
+  function setFetchButtonLabel(mode) {
+    const text = $('#btnLoadTemplates')?.querySelector('.btn-fetch-text');
+    if (!text) return;
+    if (mode === 'loading') text.textContent = 'Fetching…';
+    else if (mode === 'refetch') text.textContent = 'Refetch templates';
+    else text.textContent = 'Fetch templates';
+  }
+
+  function updateFetchTemplateButton() {
+    const btn = $('#btnLoadTemplates');
+    if (!btn || btn.classList.contains('is-loading')) return;
+    const missing = getTemplateFetchMissing();
+    const ready = missing.length === 0;
+    const loaded = hasTemplatesLoaded();
+    btn.disabled = !ready;
+    btn.classList.toggle('is-ready', ready && !loaded);
+    btn.classList.toggle('has-templates', loaded);
+    setFetchButtonLabel(loaded ? 'refetch' : 'idle');
+    btn.title = ready
+      ? loaded
+        ? 'Load templates again from API'
+        : 'Fetch WhatsApp templates from Template Search API'
+      : `Complete: ${missing.join(' · ')}`;
+  }
+
+  function updateTemplateFetchUi() {
+    markSetupFieldStates();
+    renderSetupProgress();
+    updateFetchTemplateButton();
+    const pill = $('#templateLoadStatus');
+    const btn = $('#btnLoadTemplates');
+    if (pill && !btn?.classList.contains('is-loading')) {
+      const missing = getTemplateFetchMissing();
+      const done = SETUP_FETCH_STEPS.length - missing.length;
+      if (missing.length) {
+        pill.className = 'fetch-status-pill is-waiting';
+        pill.textContent = `${done}/${SETUP_FETCH_STEPS.length} required`;
+      } else if (!hasTemplatesLoaded()) {
+        pill.className = 'fetch-status-pill is-ready';
+        pill.textContent = 'Ready to fetch';
+      } else {
+        pill.className = 'fetch-status-pill is-ok';
+      }
+    }
+    updateJourneyWorkspaceVisibility();
+  }
+
+  function bindSetupFieldTouch(el) {
+    if (!el || el.dataset.touchBound === '1') return;
+    el.dataset.touchBound = '1';
+    el.addEventListener('blur', () => {
+      el.dataset.touched = '1';
+      updateTemplateFetchUi();
+    });
+  }
+
+  function bindSetupUx() {
+    bindSetupFieldTouch($('#cookieInput'));
+    bindSetupFieldTouch($('#orgToken'));
+    bindSetupFieldTouch($('#xSecretToken'));
+
+    $('#btnPasteCookies')?.addEventListener('click', async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        const ta = $('#cookieInput');
+        if (!ta || !text?.trim()) {
+          setStatus('Clipboard is empty', 'warn');
+          return;
+        }
+        ta.value = text.trim();
+        ta.dataset.touched = '1';
+        onTemplateSetupInput();
+        setStatus('Pasted organization session from clipboard', 'success');
+      } catch {
+        setStatus('Allow clipboard access or paste manually (⌘V)', 'warn');
+      }
+    });
+
+    $('#btnClearCookies')?.addEventListener('click', () => {
+      const ta = $('#cookieInput');
+      if (!ta) return;
+      ta.value = '';
+      ta.dataset.touched = '1';
+      onTemplateSetupInput();
+      setStatus('Cleared organization session', 'info');
+    });
+
+    $('#btnToggleSecret')?.addEventListener('click', () => {
+      const input = $('#xSecretToken');
+      const btn = $('#btnToggleSecret');
+      if (!input || !btn) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', show ? 'Hide secret token' : 'Show secret token');
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    });
   }
 
   function getEngageBase() {
@@ -715,6 +974,12 @@
 
   function bindSectionValidation(sectionEl) {
     const refresh = () => updateSectionCreateButton(sectionEl);
+    const onEventPaymentChange = () => {
+      syncRulePrefixFromEventPayment(sectionEl);
+      refresh();
+    };
+    $('.event-select', sectionEl)?.addEventListener('change', onEventPaymentChange);
+    $('.payment-select', sectionEl)?.addEventListener('change', onEventPaymentChange);
     $('.rule-prefix', sectionEl)?.addEventListener('input', refresh);
     $('.template-select', sectionEl)?.addEventListener('change', refresh);
     $('.title-list', sectionEl)?.addEventListener('change', refresh);
@@ -909,7 +1174,10 @@
       } else if (!state.session) {
         footnoteEl.textContent = 'Paste org cookies in Setup to unlock journey create.';
       } else if (!state.templates) {
-        footnoteEl.textContent = 'Waiting for templates — check org token or refresh.';
+        footnoteEl.textContent =
+          hasTemplateFetchPrerequisites()
+            ? 'Click Fetch templates to load WhatsApp templates.'
+            : 'Complete the 3 setup steps above, then fetch templates.';
       } else if (!state.titles) {
         footnoteEl.textContent = 'Product titles still loading…';
       } else {
@@ -1209,7 +1477,7 @@
     applyExcelToSections(data);
     if (!silent) {
       setStatus(
-        `Loaded Studd Muffyn sample — ${data.titles.length} titles (Section 1 — Buy + Prepaid)`,
+        `Loaded Studd Muffyn sample — ${data.titles.length} titles (Prepaid Purchase Journey)`,
         'success'
       );
     }
@@ -1264,7 +1532,7 @@
     document.body.classList.toggle('is-template-loading', locked);
 
     const targets = $$(
-      '#cookieInput, #orgToken, #audienceType, ' +
+      '#cookieInput, #orgToken, #xSecretToken, #audienceType, ' +
         '.journey-section input, .journey-section select, .journey-section textarea, ' +
         '.journey-section .ss-input, .btn-create, .btn-select-all, .btn-select-none'
     );
@@ -1310,12 +1578,13 @@
       overlay?.classList.remove('ui-hidden');
       overlay?.setAttribute('aria-hidden', 'false');
       if (pill) {
-        pill.className = 'status-pill is-loading';
-        pill.textContent = 'Loading templates…';
+        pill.className = 'fetch-status-pill is-loading';
+        pill.textContent = 'Fetching…';
       }
       if (refreshBtn) {
         refreshBtn.classList.add('is-loading');
-        refreshBtn.textContent = 'Loading…';
+        refreshBtn.classList.remove('is-ready', 'has-templates');
+        setFetchButtonLabel('loading');
       }
       setStatus('Loading WhatsApp templates — please wait…', 'info');
       const statusEl = $('#agentStatusText');
@@ -1323,10 +1592,7 @@
     } else {
       overlay?.classList.add('ui-hidden');
       overlay?.setAttribute('aria-hidden', 'true');
-      if (refreshBtn) {
-        refreshBtn.classList.remove('is-loading');
-        refreshBtn.textContent = 'Refresh templates';
-      }
+      if (refreshBtn) refreshBtn.classList.remove('is-loading');
     }
 
     $$('.template-select').forEach((sel) => {
@@ -1337,19 +1603,27 @@
         api.setDisabled(false);
       }
     });
-    if (refreshBtn) refreshBtn.disabled = loading;
-    if (!loading) updateAgentPanel();
+    if (refreshBtn) {
+      if (loading) refreshBtn.disabled = true;
+      else updateFetchTemplateButton();
+    }
+    if (!loading) {
+      updateAgentPanel();
+      updateTemplateFetchUi();
+    }
   }
 
   /** Template Search API — no Engage cookies; runs on page load. */
   async function loadGoTemplates({ silent } = {}) {
-    const orgToken = ($('#orgToken') || {}).value?.trim();
-    const secretToken = ($('#xSecretToken') || {}).value?.trim() || DEFAULT_X_SECRET_TOKEN;
-    if (!orgToken) {
-      if (!silent) setStatus('Enter org_token for Template Search API', 'error');
-      $('#templateLoadStatus').textContent = 'Waiting for org_token';
+    const missing = getTemplateFetchMissing();
+    if (missing.length) {
+      if (!silent) setStatus(`Required: ${missing.join(' · ')}`, 'error');
+      updateTemplateFetchUi();
       return;
     }
+
+    const orgToken = ($('#orgToken') || {}).value?.trim();
+    const secretToken = ($('#xSecretToken') || {}).value?.trim();
 
     setTemplateLoading(true);
 
@@ -1365,14 +1639,14 @@
       fillTemplateDropdowns(templates);
       const pill = $('#templateLoadStatus');
       if (pill) {
-        pill.className = 'status-pill is-ok';
+        pill.className = 'fetch-status-pill is-ok';
         pill.textContent = `${templates.length} templates loaded`;
       }
       setStatus(`Loaded ${templates.length} WhatsApp templates`, 'success');
     } catch (e) {
       const pill = $('#templateLoadStatus');
       if (pill) {
-        pill.className = 'status-pill is-error';
+        pill.className = 'fetch-status-pill is-error';
         pill.textContent = 'Load failed';
       }
       setStatus('Template load failed: ' + e.message, 'error');
@@ -1434,6 +1708,7 @@
         <span class="section-badge">${escapeHtml(sectionNum)}</span>
         <div>
           <h2 class="section-heading">${escapeHtml(preset.title)}</h2>
+          ${preset.subtitle ? `<p class="section-subtitle">${escapeHtml(preset.subtitle)}</p>` : ''}
           ${preset.hint ? `<p class="section-hint">${escapeHtml(preset.hint)}</p>` : ''}
         </div>
       </header>
@@ -1441,7 +1716,7 @@
         <label>Event
           <select class="event-select">${eventOptions}</select>
         </label>
-        <label>Payment ($.financial_status)
+        <label>Payment Status
           <select class="payment-select">
             ${PAYMENT_OPTIONS.map(
               (o) =>
@@ -1460,7 +1735,7 @@
           </span>
         </label>
         <label>Rule name prefix
-          <input type="text" class="rule-prefix" value="${escapeAttr(preset.rulePrefix)}" />
+          <input type="text" class="rule-prefix" value="${escapeAttr(buildRulePrefix(preset.eventValue, preset.payment))}" />
         </label>
         <label class="field-span-2">WhatsApp template
           <select class="template-select"><option value="">Loading templates…</option></select>
@@ -1523,16 +1798,19 @@
       else loadTemplatesViaEngage();
     });
     */
-    let orgTokenDebounce;
-    $('#orgToken').addEventListener('input', () => {
-      clearTimeout(orgTokenDebounce);
-      orgTokenDebounce = setTimeout(() => {
-        if ($('#templateApiMode').value === 'go') loadGoTemplates({ silent: true });
-      }, 600);
+    function onTemplateSetupInput() {
+      updateTemplateFetchUi();
+    }
+    $('#orgToken').addEventListener('input', onTemplateSetupInput);
+    $('#xSecretToken').addEventListener('input', onTemplateSetupInput);
+    $('#cookieInput')?.addEventListener('input', () => {
+      onTemplateSetupInput();
+      refreshAllCreateButtons();
     });
+    bindSetupUx();
     toggleTemplateModeUi();
+    updateTemplateFetchUi();
     updateAgentPanel();
-    $('#cookieInput')?.addEventListener('input', refreshAllCreateButtons);
     $('#btnClearResults').addEventListener('click', () => {
       runResults = [];
       $('#resultsBody').innerHTML = '';
@@ -1555,14 +1833,14 @@
     loadActualCurlGraphTemplate()
       .then(() => {
         updateAgentPanel();
-        return loadGoTemplates({ silent: true });
+        return Promise.resolve();
       })
       .then(() => loadBundledSampleExcel({ silent: true }))
       .then((data) => {
         const n = data?.titles?.length || 0;
         refreshAllCreateButtons();
         setStatus(
-          `Ready — ${n} product titles (Section 1). Paste cookies to create journeys.`,
+          `Ready — ${n} product titles loaded. Paste session cookies to create journeys.`,
           'info'
         );
       })
