@@ -7,9 +7,9 @@
   const DEFAULT_ENGAGE_BASE = 'https://engage-360.shiprocket.in';
   const GO_TEMPLATE_SEARCH_URL =
     'https://sr-engage-apiv2.shiprocket.in/external/v1/marketing/template/search';
-  const DEFAULT_X_SECRET_TOKEN = 'e07e8b6719c3f232cb3a';
+  const DEFAULT_X_SECRET_TOKEN = '';
   /** Test org — pre-filled in #orgToken (index.html). */
-  const DEFAULT_ORG_TOKEN = 'lVa4oktVSlCdmcV-jEKBVA';
+  const DEFAULT_ORG_TOKEN = '';
 
   const EVENT_OPTIONS = [
     { label: 'Buy', value: 'buy' },
