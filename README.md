@@ -57,7 +57,7 @@ Confirm internal event names in your org match the dropdown values before bulk r
 
 ```http
 POST https://sr-engage-apiv2.shiprocket.in/external/v1/marketing/template/search
-x-secret-token: e07e8b6719c3f232cb3a
+x-secret-token: abrakadabra
 {"org_token":"<your-org-token>","created_for_entity":"AUTOMATION","status":"ACTIVE"}
 ```
 
