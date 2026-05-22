@@ -63,6 +63,6 @@ x-secret-token: abrakadabra
 
 In the UI: set **org_token** (e.g. from `wigzoConfig.orgToken` / org settings), click **Load templates**. Dropdown uses each template’s `uuid` as `templateUUID` in the journey payload.
 
-**Local testing default:** `lVa4oktVSlCdmcV-jEKBVA` (pre-filled in the UI).
+**Local testing default:** `` (pre-filled in the UI).
 
 **Alternate:** `GET /whatsapp/templates` using pasted Engage session cookies (switch Template API dropdown).
