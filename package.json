@@ -1,0 +1,13 @@
+{
+  "name": "studmuffin-journey-builder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bulk Engage 360 journey builder — standalone, not linked to e360-app or e360-trax",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

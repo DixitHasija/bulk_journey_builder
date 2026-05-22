@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link
+    rel="icon"
+    type="image/png"
+    href="https://studdmuffyn.com/cdn/shop/files/studd_muffyn_logo_7e01b8e5-56e6-4452-b9c0-bd07ebab2331.png?crop=center&height=32&v=1709624635&width=32"
+  />
+  <title>Studmuffin — Bulk Journey Builder</title>
+  <link rel="stylesheet" href="bulk-builder.css" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner hero-grid">
+      <div class="hero-main">
+        <div class="hero-brand">
+          <img
+            class="hero-logo"
+            src="https://studdmuffyn.com/cdn/shop/files/studd_muffyn_logo_7e01b8e5-56e6-4452-b9c0-bd07ebab2331.png?crop=center&height=48&v=1709624635&width=48"
+            alt="Studd Muffyn"
+            width="40"
+            height="40"
+          />
+          <div>
+            <p class="eyebrow">Engage 360 · Automation</p>
+            <h1>Bulk Journey Builder</h1>
+          </div>
+        </div>
+        <p class="subtitle">
+          Autopilot for Studd Muffyn — builds one Engage rule per product title using your flow editor payload.
+        </p>
+      </div>
+
+      <aside class="hero-agent" aria-label="Run readiness">
+        <div class="agent-head">
+          <span class="agent-pulse" id="agentPulse" aria-hidden="true"></span>
+          <div class="agent-head-text">
+            <p class="agent-label">Automation agent</p>
+            <p class="agent-status-text" id="agentStatusText">Initializing…</p>
+          </div>
+        </div>
+        <ul class="agent-steps" id="agentSteps"></ul>
+        <p class="agent-footnote" id="agentFootnote">Checking prerequisites…</p>
+      </aside>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="card panel-global panel-global-relative">
+      <div id="templateLoadingOverlay" class="template-loading-overlay ui-hidden" aria-hidden="true" role="alert" aria-live="polite">
+        <div class="template-loading-card">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="template-loading-title">Loading WhatsApp templates</p>
+          <p class="template-loading-sub">Fetching from Template Search API — fields are locked until done.</p>
+        </div>
+      </div>
+      <div class="panel-head">
+        <h2 class="panel-title">Setup</h2>
+        <p class="panel-desc">Session, templates, and defaults used for every journey in this run.</p>
+      </div>
+
+      <div class="form-block">
+        <label class="field-label" for="cookieInput">Organization session</label>
+        <p class="field-hint">Paste the full <code>Cookie</code> string from DevTools (Application → Cookies → engage-360).</p>
+        <textarea id="cookieInput" class="cookie-input" rows="3" placeholder="AUTHID=…; PLAY_SESSION=…"></textarea>
+      </div>
+
+      <div class="global-row ui-hidden" id="excelUploadRow" aria-hidden="true">
+        <label class="field-label">
+          Excel (.xlsx)
+          <input type="file" id="excelInput" accept=".xlsx,.xls" />
+        </label>
+        <div class="excel-actions">
+          <button type="button" id="btnLoadSampleExcel" class="btn btn-secondary">Load sample Excel</button>
+          <span id="titleTotalLabel" class="muted">Loading titles…</span>
+        </div>
+      </div>
+
+      <div class="settings-toolbar">
+        <div class="settings-field go-template-only">
+          <label class="field-label" for="orgToken">Organization token</label>
+          <input
+            type="text"
+            id="orgToken"
+            class="input input-mono"
+            value="lVa4oktVSlCdmcV-jEKBVA"
+            placeholder="org_token for template search"
+          />
+        </div>
+        <div class="settings-field">
+          <label class="field-label" for="audienceType">Audience</label>
+          <select id="audienceType" class="input">
+            <option value="identified" selected>Known User</option>
+            <option value="all">All User</option>
+          </select>
+        </div>
+        <div class="settings-field settings-field-actions go-template-only">
+          <label class="field-label">&nbsp;</label>
+          <div class="inline-actions">
+            <button type="button" id="btnLoadTemplates" class="btn btn-secondary">Refresh templates</button>
+            <span id="templateLoadStatus" class="status-pill muted">Loading…</span>
+          </div>
+        </div>
+        <label class="ui-hidden" aria-hidden="true">
+          <select id="templateApiMode"><option value="go" selected>go</option></select>
+          <input type="hidden" id="xSecretToken" value="" />
+        </label>
+        <input type="hidden" id="engageBaseUrl" value="" />
+      </div>
+
+      <div id="globalStatus" class="status-strip status-info" role="status">Ready</div>
+      <div class="progress-wrap">
+        <div class="progress-meta">
+          <span class="progress-label">Run progress</span>
+          <span id="progressLabel" class="muted small"></span>
+        </div>
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      </div>
+      <p id="engageBaseHint" class="footer-note ui-hidden" aria-hidden="true"></p>
+    </section>
+
+    <div id="sectionsMount" class="sections-grid"></div>
+
+    <section class="card panel-results" id="runDashboard">
+      <header class="results-header">
+        <div>
+          <h2 class="panel-title">Run dashboard</h2>
+          <p class="panel-desc">Live results for the current batch.</p>
+        </div>
+        <button type="button" id="btnClearResults" class="btn btn-ghost">Clear</button>
+      </header>
+
+      <div class="dashboard-summary">
+        <div class="stats-row">
+          <div class="stat-card">
+            <span class="stat-num" id="statTotal">0</span>
+            <span class="stat-label">Total</span>
+          </div>
+          <div class="stat-card stat-ok">
+            <span class="stat-num" id="statSuccess">0</span>
+            <span class="stat-label">Success</span>
+          </div>
+          <div class="stat-card stat-fail">
+            <span class="stat-num" id="statFailed">0</span>
+            <span class="stat-label">Failed</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-num" id="statPending">0</span>
+            <span class="stat-label">Pending</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="resultsChart" width="200" height="200" aria-label="Success vs failed"></canvas>
+        </div>
+      </div>
+
+      <div class="export-bar ui-hidden" id="exportBar" aria-hidden="true">
+        <span class="export-bar-label">Export</span>
+        <div class="export-groups">
+          <div class="btn-group">
+            <span class="btn-group-tag tag-ok">Success</span>
+            <button type="button" id="btnExportSuccessCsv" class="btn btn-secondary btn-sm">CSV</button>
+            <button type="button" id="btnExportSuccessJson" class="btn btn-secondary btn-sm">JSON</button>
+          </div>
+          <div class="btn-group">
+            <span class="btn-group-tag tag-fail">Failed</span>
+            <button type="button" id="btnExportFailedCsv" class="btn btn-secondary btn-sm">CSV</button>
+            <button type="button" id="btnExportFailedJson" class="btn btn-secondary btn-sm">JSON</button>
+          </div>
+          <div class="btn-group">
+            <span class="btn-group-tag">All</span>
+            <button type="button" id="btnExportAllCsv" class="btn btn-secondary btn-sm">CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Section</th>
+              <th>Title</th>
+              <th>Rule name</th>
+              <th>HTTP</th>
+              <th>Status</th>
+              <th>Message</th>
+              <th>Time</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>Standalone tool · not part of e360-app. Verify event names in UAT before large runs.</p>
+  </footer>
+
+  <script src="bulk-builder.js"></script>
+</body>
+</html>
