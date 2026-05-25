@@ -52,8 +52,7 @@
     {
       id: 's1',
       title: 'Prepaid Purchase Journey',
-      subtitle: 'Buy event · Prepaid payment',
-      hint: 'WhatsApp automation for customers who complete a prepaid order.',
+      hideHeading: true,
       eventValue: 'buy',
       payment: 'paid',
       rulePrefix: 'SM_Buy_Prepaid',
@@ -116,83 +115,240 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   const searchableSelectRegistry = new WeakMap();
-  const TEMPLATE_PLACEHOLDER = '— Select template —';
+  const TEMPLATE_PLACEHOLDER = 'Search or select a template…';
+  let searchableSelectIdSeq = 0;
+
+  function highlightTemplateLabel(label, query) {
+    const q = (query || '').trim();
+    if (!q) return escapeHtml(label);
+    const lower = label.toLowerCase();
+    const qi = lower.indexOf(q.toLowerCase());
+    if (qi < 0) return escapeHtml(label);
+    return (
+      escapeHtml(label.slice(0, qi)) +
+      '<mark class="ss-mark">' +
+      escapeHtml(label.slice(qi, qi + q.length)) +
+      '</mark>' +
+      escapeHtml(label.slice(qi + q.length))
+    );
+  }
 
   function attachSearchableSelect(nativeSelect) {
     if (!nativeSelect || searchableSelectRegistry.has(nativeSelect)) {
       return searchableSelectRegistry.get(nativeSelect);
     }
 
+    const listId = `ss-list-${++searchableSelectIdSeq}`;
     const wrap = document.createElement('div');
     wrap.className = 'searchable-select';
+
+    const control = document.createElement('div');
+    control.className = 'ss-control';
 
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'ss-input';
     input.placeholder = TEMPLATE_PLACEHOLDER;
     input.autocomplete = 'off';
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-expanded', 'false');
+    input.setAttribute('aria-controls', listId);
+    input.setAttribute('aria-autocomplete', 'list');
+
+    const btnClear = document.createElement('button');
+    btnClear.type = 'button';
+    btnClear.className = 'ss-clear';
+    btnClear.setAttribute('aria-label', 'Clear template selection');
+    btnClear.hidden = true;
+    btnClear.innerHTML =
+      '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+
+    const btnToggle = document.createElement('button');
+    btnToggle.type = 'button';
+    btnToggle.className = 'ss-chevron';
+    btnToggle.setAttribute('aria-label', 'Show template list');
+    btnToggle.tabIndex = -1;
+    btnToggle.innerHTML =
+      '<svg class="ss-chevron-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
 
     const dropdown = document.createElement('div');
     dropdown.className = 'ss-dropdown';
-    dropdown.setAttribute('role', 'listbox');
+
+    const dropdownHead = document.createElement('div');
+    dropdownHead.className = 'ss-dropdown-head';
+
+    const dropdownMeta = document.createElement('span');
+    dropdownMeta.className = 'ss-dropdown-meta';
+
+    const list = document.createElement('div');
+    list.className = 'ss-list';
+    list.id = listId;
+    list.setAttribute('role', 'listbox');
+
+    dropdownHead.appendChild(dropdownMeta);
+    dropdown.appendChild(dropdownHead);
+    dropdown.appendChild(list);
+
+    const actions = document.createElement('div');
+    actions.className = 'ss-actions';
+    actions.appendChild(btnClear);
+    actions.appendChild(btnToggle);
+
+    control.appendChild(input);
+    control.appendChild(actions);
 
     nativeSelect.classList.add('ss-native-hidden');
     const parent = nativeSelect.parentNode;
     parent.insertBefore(wrap, nativeSelect);
-    wrap.appendChild(input);
+    wrap.appendChild(control);
     wrap.appendChild(dropdown);
     wrap.appendChild(nativeSelect);
 
     let options = [];
     let open = false;
+    let activeIndex = -1;
+
+    function getOptionButtons() {
+      return Array.from(list.querySelectorAll('.ss-option:not(.ss-empty)'));
+    }
+
+    function updateClearVisibility() {
+      btnClear.hidden = !nativeSelect.value || input.disabled;
+    }
+
+    function setOpenState(isOpen) {
+      open = isOpen;
+      wrap.classList.toggle('is-open', isOpen);
+      dropdown.classList.toggle('is-open', isOpen);
+      input.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      btnToggle.setAttribute('aria-label', isOpen ? 'Hide template list' : 'Show template list');
+    }
 
     function closeDropdown() {
-      open = false;
-      dropdown.classList.remove('is-open');
+      setOpenState(false);
+      activeIndex = -1;
     }
 
     function openDropdown() {
-      open = true;
-      dropdown.classList.add('is-open');
+      if (input.disabled) return;
+      setOpenState(true);
       renderList(input.value);
+    }
+
+    function toggleDropdown() {
+      if (open) closeDropdown();
+      else {
+        input.focus();
+        openDropdown();
+      }
     }
 
     function syncInputFromValue() {
       const opt = options.find((o) => o.value === nativeSelect.value);
       input.value = opt && opt.value ? opt.label : '';
+      updateClearVisibility();
+    }
+
+    function selectOption(opt) {
+      if (!opt) return;
+      nativeSelect.value = opt.value;
+      input.value = opt.label;
+      closeDropdown();
+      updateClearVisibility();
+      nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function clearSelection() {
+      nativeSelect.value = '';
+      input.value = '';
+      closeDropdown();
+      updateClearVisibility();
+      nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function setActiveIndex(idx) {
+      const buttons = getOptionButtons();
+      if (!buttons.length) {
+        activeIndex = -1;
+        return;
+      }
+      activeIndex = Math.max(0, Math.min(idx, buttons.length - 1));
+      buttons.forEach((btn, i) => {
+        const on = i === activeIndex;
+        btn.classList.toggle('is-focused', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        if (on) btn.scrollIntoView({ block: 'nearest' });
+      });
+    }
+
+    function selectActiveOption() {
+      const buttons = getOptionButtons();
+      if (activeIndex < 0 || activeIndex >= buttons.length) return;
+      const val = buttons[activeIndex].dataset.value;
+      const opt = options.find((o) => o.value === val);
+      selectOption(opt);
+    }
+
+    function updateDropdownMeta(matchedCount, query) {
+      const total = options.length;
+      const q = (query || '').trim();
+      if (!total) {
+        dropdownMeta.textContent = 'No templates loaded';
+        return;
+      }
+      if (!q) {
+        dropdownMeta.textContent =
+          total === 1 ? '1 template' : `${total} templates — type to filter`;
+      } else if (!matchedCount) {
+        dropdownMeta.textContent = `No matches for “${q}”`;
+      } else {
+        dropdownMeta.textContent = `${matchedCount} of ${total} templates`;
+      }
     }
 
     function renderList(filter) {
       const q = (filter || '').trim().toLowerCase();
-      dropdown.innerHTML = '';
+      list.innerHTML = '';
       const matched = options.filter((o) => {
         if (!o.value) return false;
         return !q || o.label.toLowerCase().includes(q);
       });
 
+      updateDropdownMeta(matched.length, filter);
+
       if (!matched.length) {
         const empty = document.createElement('div');
         empty.className = 'ss-option ss-empty';
-        empty.textContent = 'No templates match';
-        dropdown.appendChild(empty);
+        empty.setAttribute('role', 'presentation');
+        empty.textContent = q ? 'No templates match your search' : 'No templates available';
+        list.appendChild(empty);
+        activeIndex = -1;
         return;
       }
 
+      const queryPlain = (filter || '').trim();
       matched.forEach((o) => {
         const item = document.createElement('button');
         item.type = 'button';
-        item.className = 'ss-option' + (o.value === nativeSelect.value ? ' is-selected' : '');
-        item.textContent = o.label;
+        item.className = 'ss-option';
+        item.setAttribute('role', 'option');
         item.dataset.value = o.value;
+        if (o.value === nativeSelect.value) item.classList.add('is-selected');
+        item.setAttribute('aria-selected', o.value === nativeSelect.value ? 'true' : 'false');
+        item.innerHTML =
+          '<span class="ss-option-label">' +
+          highlightTemplateLabel(o.label, queryPlain) +
+          '</span>' +
+          (o.value === nativeSelect.value
+            ? '<span class="ss-option-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></span>'
+            : '');
         item.addEventListener('mousedown', (e) => e.preventDefault());
-        item.addEventListener('click', () => {
-          nativeSelect.value = o.value;
-          input.value = o.value ? o.label : '';
-          closeDropdown();
-          nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
-        });
-        dropdown.appendChild(item);
+        item.addEventListener('click', () => selectOption(o));
+        list.appendChild(item);
       });
+
+      const selectedIdx = matched.findIndex((o) => o.value === nativeSelect.value);
+      setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
     }
 
     input.addEventListener('focus', () => openDropdown());
@@ -201,10 +357,44 @@
       else renderList(input.value);
       if (!input.value.trim()) {
         nativeSelect.value = '';
+        updateClearVisibility();
       }
     });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeDropdown();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDropdown();
+        syncInputFromValue();
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!open) openDropdown();
+        else setActiveIndex(activeIndex + 1);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!open) openDropdown();
+        else setActiveIndex(activeIndex <= 0 ? 0 : activeIndex - 1);
+        return;
+      }
+      if (e.key === 'Enter') {
+        if (!open) return;
+        e.preventDefault();
+        selectActiveOption();
+      }
+    });
+
+    btnToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      toggleDropdown();
+    });
+
+    btnClear.addEventListener('click', (e) => {
+      e.preventDefault();
+      clearSelection();
+      input.focus();
     });
 
     document.addEventListener('click', (e) => {
@@ -243,6 +433,9 @@
       setDisabled(disabled) {
         input.disabled = disabled;
         nativeSelect.disabled = disabled;
+        btnToggle.disabled = disabled;
+        btnClear.disabled = disabled;
+        wrap.classList.toggle('is-disabled', disabled);
         if (disabled) closeDropdown();
       },
       setLoading(text) {
@@ -251,10 +444,18 @@
         input.value = '';
         input.placeholder = text;
         input.disabled = true;
+        btnToggle.disabled = true;
+        btnClear.disabled = true;
+        wrap.classList.add('is-disabled');
+        closeDropdown();
       },
       clearLoading() {
         input.disabled = false;
+        btnToggle.disabled = false;
+        btnClear.disabled = false;
+        wrap.classList.remove('is-disabled');
         input.placeholder = TEMPLATE_PLACEHOLDER;
+        updateClearVisibility();
       },
     };
 
@@ -285,7 +486,9 @@
 
   function delayToSeconds(value, unit) {
     const v = Number(value) || 0;
+    if (unit === 'seconds') return v;
     if (unit === 'minutes') return v * 60;
+    if (unit === 'hours') return v * 3600;
     if (unit === 'days') return v * 86400;
     return v * 3600;
   }
@@ -323,12 +526,29 @@
     return hasTemplateFetchPrerequisites() && hasTemplatesLoaded();
   }
 
+  const SETUP_BLOCKERS = [
+    { label: 'Organization session', target: 'cookieInput', check: () => !!getCookie() },
+    { label: 'API credentials', target: 'orgToken', check: () => isApiCredentialsComplete() },
+    { label: 'Fetch WhatsApp templates', target: 'btnLoadTemplates', check: () => hasTemplatesLoaded() },
+  ];
+
   function getSetupIncompleteItems() {
-    const items = [];
-    if (!getCookie()) items.push('Organization session');
-    if (!isApiCredentialsComplete()) items.push('API credentials');
-    if (!hasTemplatesLoaded()) items.push('Fetch WhatsApp templates');
-    return items;
+    return SETUP_BLOCKERS.filter((b) => !b.check()).map(({ label, target }) => ({ label, target }));
+  }
+
+  function focusSetupTarget(targetId) {
+    const panel = $('#panelSetup');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    if (typeof el.focus === 'function') {
+      try {
+        el.focus({ preventScroll: true });
+      } catch {
+        el.focus();
+      }
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   let journeyRevealPlayed = false;
@@ -347,12 +567,15 @@
         if (msg) {
           msg.textContent =
             pending.length === 1
-              ? `Still needed: ${pending[0]}.`
+              ? `Still needed: ${pending[0].label}. Click below to jump there.`
               : 'Complete all setup steps above to configure journeys.';
         }
         if (list) {
           list.innerHTML = pending
-            .map((item) => `<li class="setup-locked-item">${escapeHtml(item)}</li>`)
+            .map(
+              (item) =>
+                `<li class="setup-locked-item"><button type="button" class="setup-locked-jump" data-setup-target="${escapeAttr(item.target)}">${escapeHtml(item.label)}</button></li>`
+            )
             .join('');
         }
       }
@@ -503,15 +726,15 @@
         const text = await navigator.clipboard.readText();
         const ta = $('#cookieInput');
         if (!ta || !text?.trim()) {
-          setStatus('Clipboard is empty', 'warn');
+          setSetupStatus('Clipboard is empty', 'warn');
           return;
         }
         ta.value = text.trim();
         ta.dataset.touched = '1';
         onTemplateSetupInput();
-        setStatus('Pasted organization session from clipboard', 'success');
+        setSetupStatus('Pasted organization session from clipboard', 'success');
       } catch {
-        setStatus('Allow clipboard access or paste manually (⌘V)', 'warn');
+        setSetupStatus('Allow clipboard access or paste manually (⌘V)', 'warn');
       }
     });
 
@@ -521,7 +744,12 @@
       ta.value = '';
       ta.dataset.touched = '1';
       onTemplateSetupInput();
-      setStatus('Cleared organization session', 'info');
+      setSetupStatus('Cleared organization session', 'info');
+    });
+
+    $('#setupLockedList')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.setup-locked-jump');
+      if (btn?.dataset.setupTarget) focusSetupTarget(btn.dataset.setupTarget);
     });
 
     $('#btnToggleSecret')?.addEventListener('click', () => {
@@ -782,7 +1010,8 @@
    * Build POST /rest/v1/eventserver/rule payload for one product title.
    */
   function getAudienceType() {
-    const v = ($('#audienceType') || {}).value;
+    const checked = document.querySelector('input[name="audienceType"]:checked');
+    const v = checked?.value || 'identified';
     return v === 'all' ? 'all' : 'identified';
   }
 
@@ -938,7 +1167,10 @@
       delayUnit: $('.delay-unit', sectionEl).value,
       rulePrefix: $('.rule-prefix', sectionEl).value.trim(),
       templateUUID: getTemplateValue($('.template-select', sectionEl)),
-      sectionTitle: $('.section-heading', sectionEl).textContent,
+      sectionTitle:
+        sectionEl.dataset.sectionTitle ||
+        $('.section-heading', sectionEl)?.textContent?.trim() ||
+        '',
       sectionId: sectionEl.dataset.sectionId,
     };
   }
@@ -1007,26 +1239,28 @@
     const titles = getSelectedTitles(sectionEl);
 
     if (!getCookie()) {
-      setStatus('Paste cookies before creating journeys', 'error');
+      setRunStatus('Paste cookies before creating journeys', 'error');
+      scrollToRunDashboard();
       return;
     }
     if (!cfg.templateUUID) {
-      setStatus('Select a WhatsApp template for this section', 'error');
+      setRunStatus('Select a WhatsApp template for this section', 'error');
       return;
     }
     if (!titles.length) {
-      setStatus('Select at least one product title', 'error');
+      setRunStatus('Select at least one product title', 'error');
       return;
     }
     if (!cfg.rulePrefix) {
-      setStatus('Enter a rule name prefix', 'error');
+      setRunStatus('Enter a rule name prefix', 'error');
       return;
     }
 
     const btn = $('.btn-create', sectionEl);
     btn.dataset.running = '1';
     btn.disabled = true;
-    setStatus(`Creating ${titles.length} journeys for ${cfg.sectionTitle}…`, 'info');
+    scrollToRunDashboard();
+    setRunStatus(`Creating ${titles.length} journeys for ${cfg.sectionTitle}…`, 'info');
     updateProgress(0, titles.length);
 
     const jobs = titles.map((title) => ({
@@ -1097,17 +1331,36 @@
     updateSectionCreateButton(sectionEl);
     const ok = batchResults.filter((r) => r.success).length;
     const fail = batchResults.length - ok;
-    setStatus(`Done: ${ok} succeeded, ${fail} failed (${cfg.sectionTitle})`, fail ? 'warn' : 'success');
+    setRunStatus(`Done: ${ok} succeeded, ${fail} failed (${cfg.sectionTitle})`, fail ? 'warn' : 'success');
+    updateProgress(titles.length, titles.length);
     if (ok > 0) {
       requestAnimationFrame(() => scrollToRunDashboard());
     }
   }
 
-  function setStatus(msg, type) {
-    const el = $('#globalStatus');
+  function applyStatusStrip(el, msg, type) {
     if (!el) return;
     el.textContent = msg;
     el.className = `status-strip status-${type || 'info'}`;
+    if (el.id === 'setupStatus') {
+      el.classList.add('setup-status-bar');
+    } else if (el.id === 'globalStatus') {
+      el.classList.add('run-status-bar');
+    }
+  }
+
+  function setSetupStatus(msg, type) {
+    applyStatusStrip($('#setupStatus'), msg, type);
+  }
+
+  function setRunStatus(msg, type) {
+    applyStatusStrip($('#globalStatus'), msg, type);
+  }
+
+  /** @param {'setup'|'run'} [channel] */
+  function setStatus(msg, type, channel = 'setup') {
+    if (channel === 'run') setRunStatus(msg, type);
+    else setSetupStatus(msg, type);
   }
 
   function scrollToRunDashboard() {
@@ -1189,30 +1442,163 @@
   function updateProgress(done, total) {
     const bar = $('#progressBar');
     const label = $('#progressLabel');
+    const wrap = $('#runProgressWrap');
     const pct = total ? Math.round((done / total) * 100) : 0;
     if (bar) bar.style.width = `${pct}%`;
     if (label) label.textContent = total ? `${done} / ${total} (${pct}%)` : '';
+    if (wrap) {
+      const active = total > 0;
+      wrap.classList.toggle('is-active', active);
+      wrap.setAttribute('aria-hidden', active ? 'false' : 'true');
+    }
+  }
+
+  function hideResultsEmptyRow() {
+    $('#resultsEmptyRow')?.remove();
+  }
+
+  function showResultsEmptyRow() {
+    const tbody = $('#resultsBody');
+    if (!tbody || $('#resultsEmptyRow')) return;
+    const tr = document.createElement('tr');
+    tr.id = 'resultsEmptyRow';
+    tr.className = 'results-empty-row';
+    tr.innerHTML =
+      '<td colspan="6" class="results-empty-cell muted">No runs yet. Configure a journey and use Create journeys for selected titles.</td>';
+    tbody.appendChild(tr);
+  }
+
+  const RESPONSE_MODAL_ICONS = {
+    success:
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    fail:
+      '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+  };
+
+  let responseModalLastFocus = null;
+
+  function buildResponseDetailRows(row) {
+    const data = row.response && typeof row.response === 'object' ? row.response : {};
+    const rows = [
+      ['Product title', row.title],
+      ['Rule name', row.ruleName],
+      ['Section', row.section],
+      ['HTTP status', String(row.httpStatus || '—')],
+      ['Duration', `${row.durationMs}ms`],
+      ['Message', row.message || data.message || data.error || '—'],
+    ];
+    if (data.uuid) rows.push(['UUID', data.uuid]);
+    if (data.id != null && data.id !== '') rows.push(['Rule ID', String(data.id)]);
+    if (data.name && data.name !== row.ruleName) rows.push(['API name', data.name]);
+    if (data.status) rows.push(['API status', data.status]);
+    return rows;
+  }
+
+  function openResponseModal(row) {
+    const modal = $('#responseModal');
+    const header = $('#responseModalHeader');
+    const icon = $('#responseModalIcon');
+    const titleEl = $('#responseModalTitle');
+    const subEl = $('#responseModalSub');
+    const detailsEl = $('#responseModalDetails');
+    const jsonEl = $('#responseModalJson');
+    if (!modal || !header || !titleEl) return;
+
+    const ok = row.success;
+    header.classList.remove('is-success', 'is-fail');
+    header.classList.add(ok ? 'is-success' : 'is-fail');
+    if (icon) icon.innerHTML = ok ? RESPONSE_MODAL_ICONS.success : RESPONSE_MODAL_ICONS.fail;
+
+    const data = row.response && typeof row.response === 'object' ? row.response : {};
+    titleEl.textContent = ok
+      ? data.message || 'Rule created successfully'
+      : data.message || data.error || row.message || 'Request failed';
+    if (subEl) subEl.textContent = row.ruleName || row.title || '';
+
+    if (detailsEl) {
+      detailsEl.innerHTML = buildResponseDetailRows(row)
+        .map(([label, value]) => {
+          const display = value == null || value === '' ? '—' : String(value);
+          const isMono = label === 'UUID' || label === 'Rule ID';
+          return `<dt>${escapeHtml(label)}</dt><dd>${isMono ? `<code>${escapeHtml(display)}</code>` : escapeHtml(display)}</dd>`;
+        })
+        .join('');
+    }
+
+    if (jsonEl) {
+      jsonEl.textContent =
+        row.response != null ? JSON.stringify(row.response, null, 2) : 'No response body';
+    }
+
+    responseModalLastFocus = document.activeElement;
+    modal.classList.remove('ui-hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('modal-open');
+    modal.querySelector('[data-response-modal-close]')?.focus();
+  }
+
+  function closeResponseModal() {
+    const modal = $('#responseModal');
+    if (!modal) return;
+    modal.classList.add('ui-hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('modal-open');
+    if (responseModalLastFocus && typeof responseModalLastFocus.focus === 'function') {
+      responseModalLastFocus.focus();
+    }
+    responseModalLastFocus = null;
+  }
+
+  function bindResponseModal() {
+    const modal = $('#responseModal');
+    if (!modal || modal.dataset.bound === '1') return;
+    modal.dataset.bound = '1';
+
+    modal.querySelectorAll('[data-response-modal-close]').forEach((el) => {
+      el.addEventListener('click', closeResponseModal);
+    });
+
+    $('#btnCopyResponseJson')?.addEventListener('click', async () => {
+      const text = $('#responseModalJson')?.textContent || '';
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        setRunStatus('Copied API response to clipboard', 'success');
+      } catch {
+        setRunStatus('Could not copy — select text in the dialog manually', 'warn');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || modal.classList.contains('ui-hidden')) return;
+      e.preventDefault();
+      closeResponseModal();
+    });
+  }
+
+  function resultCellClip(text) {
+    const s = String(text ?? '');
+    return `<span class="result-clip" title="${escapeAttr(s)}">${escapeHtml(s)}</span>`;
   }
 
   function appendResultRow(row) {
     const tbody = $('#resultsBody');
     if (!tbody) return;
+    hideResultsEmptyRow();
     const tr = document.createElement('tr');
     tr.className = row.success ? 'row-ok' : 'row-fail';
     tr.innerHTML = `
-      <td>${tbody.children.length + 1}</td>
-      <td>${escapeHtml(row.section)}</td>
-      <td>${escapeHtml(row.title)}</td>
-      <td>${escapeHtml(row.ruleName)}</td>
-      <td>${row.httpStatus}</td>
-      <td><span class="status-badge ${row.success ? 'status-badge-ok' : 'status-badge-fail'}">${row.success ? 'OK' : 'Fail'}</span></td>
-      <td>${escapeHtml(row.message)}</td>
-      <td>${row.durationMs}ms</td>
-      <td><button type="button" class="btn-link btn-detail">View</button></td>
+      <td class="col-num">${tbody.children.length + 1}</td>
+      <td class="col-product">
+        <span class="result-title">${resultCellClip(row.title)}</span>
+        <span class="result-rule">${resultCellClip(row.ruleName)}</span>
+      </td>
+      <td class="col-status"><span class="status-badge ${row.success ? 'status-badge-ok' : 'status-badge-fail'}">${row.success ? 'OK' : 'Fail'}</span></td>
+      <td class="col-http">${row.httpStatus || '—'}</td>
+      <td class="col-time">${row.durationMs}ms</td>
+      <td class="col-action"><button type="button" class="btn btn-ghost btn-sm btn-detail">Details</button></td>
     `;
-    tr.querySelector('.btn-detail').addEventListener('click', () => {
-      alert(JSON.stringify(row.response, null, 2));
-    });
+    tr.querySelector('.btn-detail').addEventListener('click', () => openResponseModal(row));
     tbody.appendChild(tr);
   }
 
@@ -1223,7 +1609,15 @@
     $('#statTotal').textContent = total;
     $('#statSuccess').textContent = success;
     $('#statFailed').textContent = failed;
-    $('#statPending').textContent = '0';
+    const pending = Math.max(0, total - success - failed);
+    $('#statPending').textContent = String(pending);
+
+    const chartSr = $('#chartSrSummary');
+    if (chartSr) {
+      chartSr.textContent = !total
+        ? 'No results yet'
+        : `${success} succeeded, ${failed} failed out of ${total} journeys`;
+    }
 
     const exportBar = $('#exportBar');
     if (exportBar) {
@@ -1231,6 +1625,23 @@
       exportBar.classList.toggle('ui-hidden', !showExport);
       exportBar.setAttribute('aria-hidden', showExport ? 'false' : 'true');
     }
+    const rowLabel = (n) => (n === 1 ? '1 row' : `${n} rows`);
+    const countSuccess = $('#exportCountSuccess');
+    const countFailed = $('#exportCountFailed');
+    const countAll = $('#exportCountAll');
+    if (countSuccess) countSuccess.textContent = rowLabel(success);
+    if (countFailed) countFailed.textContent = rowLabel(failed);
+    if (countAll) countAll.textContent = rowLabel(total);
+
+    const setExportBtnState = (sel, enabled) => {
+      const el = $(sel);
+      if (el) el.disabled = !enabled;
+    };
+    setExportBtnState('#btnExportSuccessCsv', success > 0);
+    setExportBtnState('#btnExportSuccessJson', success > 0);
+    setExportBtnState('#btnExportFailedCsv', failed > 0);
+    setExportBtnState('#btnExportFailedJson', failed > 0);
+    setExportBtnState('#btnExportAllCsv', total > 0);
 
     if (typeof Chart !== 'undefined') {
       const ctx = document.getElementById('resultsChart');
@@ -1271,7 +1682,7 @@
   function exportResultsCsv(kind) {
     const rows = filterRunResults(kind);
     if (!rows.length) {
-      setStatus(`No ${kind} rows to export`, 'warn');
+      setRunStatus(`No ${kind} rows to export`, 'warn');
       return;
     }
     const lines = [
@@ -1284,17 +1695,17 @@
       ),
     ];
     downloadBlob(lines.join('\n'), `studmuffin-${kind}.csv`, 'text/csv');
-    setStatus(`Exported ${rows.length} ${kind} row(s) as CSV`, 'success');
+    setRunStatus(`Exported ${rows.length} ${kind} row(s) as CSV`, 'success');
   }
 
   function exportResultsJson(kind) {
     const rows = filterRunResults(kind);
     if (!rows.length) {
-      setStatus(`No ${kind} rows to export`, 'warn');
+      setRunStatus(`No ${kind} rows to export`, 'warn');
       return;
     }
     downloadBlob(JSON.stringify(rows, null, 2), `studmuffin-${kind}.json`, 'application/json');
-    setStatus(`Exported ${rows.length} ${kind} row(s) as JSON`, 'success');
+    setRunStatus(`Exported ${rows.length} ${kind} row(s) as JSON`, 'success');
   }
 
   function downloadBlob(content, filename, type) {
@@ -1532,7 +1943,7 @@
     document.body.classList.toggle('is-template-loading', locked);
 
     const targets = $$(
-      '#cookieInput, #orgToken, #xSecretToken, #audienceType, ' +
+      '#cookieInput, #orgToken, #xSecretToken, input[name="audienceType"], ' +
         '.journey-section input, .journey-section select, .journey-section textarea, ' +
         '.journey-section .ss-input, .btn-create, .btn-select-all, .btn-select-none'
     );
@@ -1696,6 +2107,7 @@
     const section = document.createElement('article');
     section.className = 'journey-section card glass';
     section.dataset.sectionId = preset.id;
+    section.dataset.sectionTitle = preset.title || '';
 
     const eventOptions = EVENT_OPTIONS.map(
       (o) =>
@@ -1703,15 +2115,25 @@
     ).join('');
 
     const sectionNum = preset.id.replace(/\D/g, '') || '1';
+    const hasHeaderText =
+      (!preset.hideHeading && preset.title) || preset.subtitle || preset.hint;
     section.innerHTML = `
-      <header class="section-header">
+      ${
+        hasHeaderText
+          ? `<header class="section-header">
         <span class="section-badge">${escapeHtml(sectionNum)}</span>
         <div>
-          <h2 class="section-heading">${escapeHtml(preset.title)}</h2>
+          ${
+            !preset.hideHeading && preset.title
+              ? `<h2 class="section-heading">${escapeHtml(preset.title)}</h2>`
+              : ''
+          }
           ${preset.subtitle ? `<p class="section-subtitle">${escapeHtml(preset.subtitle)}</p>` : ''}
           ${preset.hint ? `<p class="section-hint">${escapeHtml(preset.hint)}</p>` : ''}
         </div>
-      </header>
+      </header>`
+          : ''
+      }
       <div class="section-grid">
         <label>Event
           <select class="event-select">${eventOptions}</select>
@@ -1728,9 +2150,10 @@
           <span class="delay-row">
             <input type="number" class="delay-value" min="0" value="${preset.delayValue}" />
             <select class="delay-unit">
+              <option value="seconds" ${preset.delayUnit === 'seconds' ? 'selected' : ''}>seconds</option>
               <option value="minutes" ${preset.delayUnit === 'minutes' ? 'selected' : ''}>minutes</option>
               <option value="hours" ${preset.delayUnit === 'hours' ? 'selected' : ''}>hours</option>
-              <option value="days">days</option>
+              <option value="days" ${preset.delayUnit === 'days' ? 'selected' : ''}>days</option>
             </select>
           </span>
         </label>
@@ -1768,6 +2191,7 @@
   }
 
   function init() {
+    bindResponseModal();
     const mount = $('#sectionsMount');
     visibleSectionPresets().forEach((p) => mount.appendChild(buildSectionCard(p)));
 
@@ -1814,8 +2238,10 @@
     $('#btnClearResults').addEventListener('click', () => {
       runResults = [];
       $('#resultsBody').innerHTML = '';
+      showResultsEmptyRow();
       refreshDashboard();
-      setStatus('Results cleared', 'info');
+      updateProgress(0, 0);
+      setRunStatus('Results cleared — create journeys to start a new batch.', 'info');
     });
     $('#btnExportFailedCsv').addEventListener('click', () => exportResultsCsv('failed'));
     $('#btnExportFailedJson').addEventListener('click', () => exportResultsJson('failed'));
@@ -1829,7 +2255,7 @@
     const orgEl = $('#orgToken');
     if (orgEl && !orgEl.value.trim()) orgEl.value = DEFAULT_ORG_TOKEN;
 
-    setStatus('Loading graph template, templates & product titles…', 'info');
+    setSetupStatus('Loading graph template, templates & product titles…', 'info');
     loadActualCurlGraphTemplate()
       .then(() => {
         updateAgentPanel();
@@ -1839,14 +2265,14 @@
       .then((data) => {
         const n = data?.titles?.length || 0;
         refreshAllCreateButtons();
-        setStatus(
-          `Ready — ${n} product titles loaded. Paste session cookies to create journeys.`,
+        setSetupStatus(
+          `Ready — ${n} product titles loaded. Paste session cookies to unlock journeys.`,
           'info'
         );
       })
       .catch(() => {
         refreshAllCreateButtons();
-        setStatus('Templates ready — paste cookies to create journeys', 'info');
+        setSetupStatus('Setup almost ready — paste session cookies to unlock journeys.', 'info');
       });
   }
 

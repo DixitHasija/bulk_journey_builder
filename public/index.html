@@ -53,7 +53,7 @@
   </header>
 
   <main class="layout">
-    <section class="card panel-global panel-global-relative">
+    <section class="card panel-setup panel-setup-relative" id="panelSetup">
       <div id="templateLoadingOverlay" class="template-loading-overlay ui-hidden" aria-hidden="true" role="alert" aria-live="polite">
         <div class="template-loading-card">
           <div class="spinner" aria-hidden="true"></div>
@@ -63,13 +63,13 @@
       </div>
       <div class="panel-head">
         <h2 class="panel-title">Setup</h2>
-        <p class="panel-desc">Session, templates, and defaults used for every journey in this run.</p>
+        <p class="panel-desc">Session, API credentials, and WhatsApp templates — complete this before configuring journeys.</p>
       </div>
 
       <div class="setup-flow go-template-only">
         <nav class="setup-progress" id="setupChecklist" aria-label="Setup progress"></nav>
 
-        <article class="setup-step setup-field-block" data-setup-step="1" data-setup-field="session">
+        <article class="setup-step setup-field-block" data-setup-step="1" data-setup-field="session" id="setupStepSession">
           <header class="setup-step-head">
             <span class="setup-step-badge">1</span>
             <div>
@@ -77,19 +77,30 @@
               <p class="setup-step-desc">Paste Engage cookies — required for creating journeys.</p>
             </div>
             <div class="setup-step-actions">
-              <button type="button" id="btnPasteCookies" class="btn btn-ghost btn-xs">Paste</button>
-              <button type="button" id="btnClearCookies" class="btn btn-ghost btn-xs">Clear</button>
+              <button type="button" id="btnPasteCookies" class="btn btn-secondary btn-sm">Paste from clipboard</button>
+              <button type="button" id="btnClearCookies" class="btn btn-ghost btn-sm">Clear</button>
             </div>
           </header>
+          <label class="ui-hidden" for="cookieInput">Organization session cookies</label>
           <textarea
             id="cookieInput"
             class="cookie-input"
             rows="3"
             placeholder="AUTHID=…; PLAY_SESSION=…"
+            aria-describedby="cookieHelp"
           ></textarea>
+          <details class="setup-help" id="cookieHelp">
+            <summary>How to copy cookies from Engage</summary>
+            <ol>
+              <li>Sign in to Engage 360, then open <strong>Developer Tools</strong> (<kbd>F12</kbd> or right-click → Inspect).</li>
+              <li>Go to the <strong>Network</strong> tab and filter requests by domain: <code>e360-marketing-api.shiprocket.in</code>.</li>
+              <li>Select any API request to that domain, open the <strong>Headers</strong> section, and locate the <code>Cookie</code> request header.</li>
+              <li>Copy the full <code>Cookie</code> header value and paste it into the field above.</li>
+            </ol>
+          </details>
         </article>
 
-        <article class="setup-step" data-setup-step="2">
+        <article class="setup-step" data-setup-step="2" id="setupStepApi">
           <header class="setup-step-head">
             <span class="setup-step-badge">2</span>
             <div>
@@ -140,7 +151,7 @@
           </div>
         </article>
 
-        <article class="setup-step setup-step-fetch" data-setup-step="3">
+        <article class="setup-step setup-step-fetch" data-setup-step="3" id="setupStepTemplates">
           <header class="setup-step-head">
             <span class="setup-step-badge">3</span>
             <div>
@@ -149,12 +160,46 @@
             </div>
           </header>
           <div class="setup-fetch-row">
-            <div class="setup-field">
-              <label class="field-label" for="audienceType">Audience</label>
-              <select id="audienceType" class="input">
-                <option value="identified" selected>Known User</option>
-                <option value="all">All User</option>
-              </select>
+            <div class="setup-field setup-field-audience">
+              <span class="field-label" id="audienceTypeLabel">Audience type</span>
+              <p class="field-hint audience-hint">
+                Sets who can enter each journey rule you create. Does not affect template search.
+              </p>
+              <div
+                class="audience-segment"
+                role="radiogroup"
+                aria-labelledby="audienceTypeLabel"
+              >
+                <label class="audience-option">
+                  <input
+                    type="radio"
+                    name="audienceType"
+                    id="audienceIdentified"
+                    class="audience-radio"
+                    value="identified"
+                    checked
+                  />
+                  <span class="audience-option-card">
+                    <span class="audience-option-title">Known user</span>
+                    <span class="audience-option-desc">Identified contacts only</span>
+                    <span class="audience-option-api">API: <code>identified</code></span>
+                  </span>
+                </label>
+                <label class="audience-option">
+                  <input
+                    type="radio"
+                    name="audienceType"
+                    id="audienceAll"
+                    class="audience-radio"
+                    value="all"
+                  />
+                  <span class="audience-option-card">
+                    <span class="audience-option-title">All users</span>
+                    <span class="audience-option-desc">Broader audience on the journey</span>
+                    <span class="audience-option-api">API: <code>all</code></span>
+                  </span>
+                </label>
+              </div>
             </div>
             <div class="setup-fetch-action">
               <button
@@ -195,14 +240,7 @@
         </div>
       </div>
 
-      <div id="globalStatus" class="status-strip status-info" role="status">Ready</div>
-      <div class="progress-wrap">
-        <div class="progress-meta">
-          <span class="progress-label">Run progress</span>
-          <span id="progressLabel" class="muted small"></span>
-        </div>
-        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
-      </div>
+      <div id="setupStatus" class="status-strip setup-status-bar status-info" role="status" aria-live="polite">Ready</div>
       <p id="engageBaseHint" class="footer-note ui-hidden" aria-hidden="true"></p>
     </section>
 
@@ -220,17 +258,35 @@
       </div>
     </div>
 
-    <div id="journeyBelow" class="journey-below is-locked" aria-hidden="true">
-      <div id="sectionsMount" class="sections-grid"></div>
+    <div id="journeyBelow" class="journey-below workspace-below is-locked" aria-hidden="true">
+      <section class="card panel-configure" id="panelConfigure" aria-labelledby="configureTitle">
+        <header class="panel-head panel-head-compact">
+          <h2 class="panel-title" id="configureTitle">Journeys</h2>
+          <p class="panel-desc">Event, delay, WhatsApp template, and product titles — then create rules in bulk.</p>
+        </header>
+        <p class="configure-hint muted" id="configureHint">Complete setup above to unlock journey configuration.</p>
+        <div id="sectionsMount" class="sections-grid"></div>
+      </section>
 
-      <section class="card panel-results" id="runDashboard">
+      <section class="card panel-results panel-run" id="runDashboard" aria-labelledby="runTitle">
       <header class="results-header">
         <div>
-          <h2 class="panel-title">Run dashboard</h2>
-          <p class="panel-desc">Live results for the current batch.</p>
+          <h2 class="panel-title" id="runTitle">Run</h2>
+          <p class="panel-desc">Batch progress, live status, and exportable results.</p>
         </div>
-        <button type="button" id="btnClearResults" class="btn btn-ghost">Clear</button>
+        <button type="button" id="btnClearResults" class="btn btn-ghost">Clear results</button>
       </header>
+
+      <div id="globalStatus" class="status-strip run-status-bar status-info" role="status" aria-live="polite">
+        No batch run yet — create journeys to see progress here.
+      </div>
+      <div class="progress-wrap run-progress-wrap" id="runProgressWrap" aria-hidden="true">
+        <div class="progress-meta">
+          <span class="progress-label">Batch progress</span>
+          <span id="progressLabel" class="muted small"></span>
+        </div>
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      </div>
 
       <div class="dashboard-summary">
         <div class="stats-row">
@@ -253,45 +309,100 @@
         </div>
         <div class="chart-wrap">
           <canvas id="resultsChart" width="200" height="200" aria-label="Success vs failed"></canvas>
+          <p id="chartSrSummary" class="chart-sr-summary">No results yet</p>
         </div>
       </div>
 
-      <div class="export-bar ui-hidden" id="exportBar" aria-hidden="true">
-        <span class="export-bar-label">Export</span>
-        <div class="export-groups">
-          <div class="btn-group">
-            <span class="btn-group-tag tag-ok">Success</span>
-            <button type="button" id="btnExportSuccessCsv" class="btn btn-secondary btn-sm">CSV</button>
-            <button type="button" id="btnExportSuccessJson" class="btn btn-secondary btn-sm">JSON</button>
+      <section class="export-panel ui-hidden" id="exportBar" aria-labelledby="exportPanelTitle" aria-hidden="true">
+        <header class="export-panel-head">
+          <div>
+            <h3 class="export-panel-title" id="exportPanelTitle">Export results</h3>
+            <p class="export-panel-desc">Download outcomes for reporting, sharing, or retry lists.</p>
           </div>
-          <div class="btn-group">
-            <span class="btn-group-tag tag-fail">Failed</span>
-            <button type="button" id="btnExportFailedCsv" class="btn btn-secondary btn-sm">CSV</button>
-            <button type="button" id="btnExportFailedJson" class="btn btn-secondary btn-sm">JSON</button>
-          </div>
-          <div class="btn-group">
-            <span class="btn-group-tag">All</span>
-            <button type="button" id="btnExportAllCsv" class="btn btn-secondary btn-sm">CSV</button>
-          </div>
+        </header>
+        <div class="export-cards">
+          <article class="export-card export-card--success">
+            <div class="export-card-top">
+              <span class="export-card-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </span>
+              <div class="export-card-meta">
+                <span class="export-card-label">Successful</span>
+                <span class="export-card-count" id="exportCountSuccess">0 rows</span>
+              </div>
+            </div>
+            <div class="export-format-group" role="group" aria-label="Export successful journeys">
+              <button type="button" id="btnExportSuccessCsv" class="export-format-btn">CSV</button>
+              <button type="button" id="btnExportSuccessJson" class="export-format-btn">JSON</button>
+            </div>
+          </article>
+          <article class="export-card export-card--fail">
+            <div class="export-card-top">
+              <span class="export-card-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="15" y1="9" x2="9" y2="15" />
+                  <line x1="9" y1="9" x2="15" y2="15" />
+                </svg>
+              </span>
+              <div class="export-card-meta">
+                <span class="export-card-label">Failed</span>
+                <span class="export-card-count" id="exportCountFailed">0 rows</span>
+              </div>
+            </div>
+            <div class="export-format-group" role="group" aria-label="Export failed journeys">
+              <button type="button" id="btnExportFailedCsv" class="export-format-btn">CSV</button>
+              <button type="button" id="btnExportFailedJson" class="export-format-btn">JSON</button>
+            </div>
+          </article>
+          <article class="export-card export-card--all">
+            <div class="export-card-top">
+              <span class="export-card-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              </span>
+              <div class="export-card-meta">
+                <span class="export-card-label">All results</span>
+                <span class="export-card-count" id="exportCountAll">0 rows</span>
+              </div>
+            </div>
+            <div class="export-format-group" role="group" aria-label="Export all journeys">
+              <button type="button" id="btnExportAllCsv" class="export-format-btn is-primary-format">CSV</button>
+            </div>
+          </article>
         </div>
-      </div>
+      </section>
 
-      <div class="table-wrap">
+      <div class="table-wrap results-table-wrap">
         <table class="results-table">
+          <colgroup>
+            <col class="col-w-num" />
+            <col class="col-w-product" />
+            <col class="col-w-status" />
+            <col class="col-w-http" />
+            <col class="col-w-time" />
+            <col class="col-w-action" />
+          </colgroup>
           <thead>
             <tr>
-              <th>#</th>
-              <th>Section</th>
-              <th>Title</th>
-              <th>Rule name</th>
-              <th>HTTP</th>
-              <th>Status</th>
-              <th>Message</th>
-              <th>Time</th>
-              <th></th>
+              <th scope="col">#</th>
+              <th scope="col">Product / rule</th>
+              <th scope="col">Status</th>
+              <th scope="col">HTTP</th>
+              <th scope="col">Time</th>
+              <th scope="col"><span class="ui-hidden">Actions</span></th>
             </tr>
           </thead>
-          <tbody id="resultsBody"></tbody>
+          <tbody id="resultsBody">
+            <tr class="results-empty-row" id="resultsEmptyRow">
+              <td colspan="6" class="results-empty-cell muted">No runs yet. Configure a journey and use Create journeys for selected titles.</td>
+            </tr>
+          </tbody>
         </table>
       </div>
     </section>
@@ -301,6 +412,51 @@
   <footer class="site-footer">
     <p>Standalone tool · not part of e360-app. Verify event names in UAT before large runs.</p>
   </footer>
+
+  <div
+    id="responseModal"
+    class="response-modal ui-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="responseModalTitle"
+    aria-hidden="true"
+  >
+    <div class="response-modal-backdrop" data-response-modal-close tabindex="-1"></div>
+    <div class="response-modal-panel">
+      <header class="response-modal-header" id="responseModalHeader">
+        <div class="response-modal-head-main">
+          <span class="response-modal-icon" id="responseModalIcon" aria-hidden="true"></span>
+          <div>
+            <h3 class="response-modal-title" id="responseModalTitle">Response details</h3>
+            <p class="response-modal-sub" id="responseModalSub"></p>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="response-modal-close"
+          data-response-modal-close
+          aria-label="Close dialog"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </header>
+      <div class="response-modal-body">
+        <dl class="response-detail-grid" id="responseModalDetails"></dl>
+        <div class="response-json-block">
+          <div class="response-json-head">
+            <span class="response-json-label">Raw API response</span>
+            <button type="button" id="btnCopyResponseJson" class="btn btn-ghost btn-sm">Copy JSON</button>
+          </div>
+          <pre class="response-json-pre" id="responseModalJson"></pre>
+        </div>
+      </div>
+      <footer class="response-modal-footer">
+        <button type="button" class="btn btn-primary" data-response-modal-close>Done</button>
+      </footer>
+    </div>
+  </div>
 
   <script src="bulk-builder.js"></script>
 </body>
